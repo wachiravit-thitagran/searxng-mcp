@@ -23,7 +23,7 @@ Use **one supported authentication library**, never implement authorization-code
 - `POST /api/auth/oauth2/token`: resource-bound access/refresh token exchange.
 - `GET /api/auth/jwks`: issuer signing keys (provided by Better Auth).
 - `GET /login` and `GET /consent`: same-origin, CSP-hardened operator pages.
-- `POST /mcp`: authorized MCP requests; SDK transport and tools unchanged.
+- `POST /mcp`: **unauthenticated** `server/discover` and `tools/list` for capability discovery; the SDK must still reject `tools/call`, `resources/read`, privileged prompts and every other protected method without a valid access token. The authorization policy must be method-aware and must not trust the unverified `MCP-Method` header alone.
 - `GET /health`: unprivileged liveness only; never expose tokens, client metadata, or user information.
 
 Use CIMD for new clients. DCR (RFC 7591) is **off by default**, with an explicit compatibility opt-in and rate limiting. Never enable anonymous client registration merely to avoid consent. Explicit user approval is required before token issuance.
@@ -39,10 +39,10 @@ In single-instance mode an SQLite store is acceptable; to operate multiple insta
 ## Acceptance tests
 
 1. Clean build and existing unit/integration suites remain green in static and external-JWT modes.
-2. Anonymous `POST /mcp` receives `401` and `WWW-Authenticate` with a valid `resource_metadata` URL; invalid scopes receive `403`.
+2. Anonymous `server/discover` and `tools/list` work without login or session setup, but never return private data. Anonymous `tools/call` and protected methods receive `401` with a valid `resource_metadata` URL; invalid scopes receive `403`.
 3. OAuth resource metadata and authorization-server discovery expose correct HTTPS URLs and PKCE S256 support.
 4. Valid CIMD client: login, explicit consent, authorization code + PKCE, resource-bound access token, MCP `initialize`/`tools/list`/`tools/call`, refresh and revocation.
-5. Reject wrong resource audience, forged JWT, expired token, mismatched client or redirect URI, reused authorization code, wrong PKCE verifier, spoofed Host/Origin and cross-user session reuse.
+5. Reject method-spoofed requests (including forged headers), batched JSON-RPC containing privileged methods and tools called without authorization. Reject wrong resource audience, forged JWT, expired token, mismatched client or redirect URI, reused authorization code, wrong PKCE verifier, spoofed Host/Origin and cross-user session reuse.
 6. DCR is unavailable unless explicitly enabled; if enabled, registered client credentials remain scoped to this issuer.
 7. Cookies are HttpOnly/Secure/SameSite; login and consent defend against CSRF and client name spoofing; no credentials appear in response bodies/logs.
 8. Deployments require persistent state and secure secrets; failure or restart does not invalidate healthy stored sessions unexpectedly.
